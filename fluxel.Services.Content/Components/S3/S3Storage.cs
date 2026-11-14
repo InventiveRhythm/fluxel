@@ -77,7 +77,7 @@ public class S3Storage : Storage
     {
         path = GetFullPath(path);
 
-        if (access == FileAccess.Read || mode == FileMode.Open)
+        if (access == FileAccess.Read && mode == FileMode.Open)
         {
             try
             {

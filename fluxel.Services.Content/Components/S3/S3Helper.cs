@@ -1,10 +1,12 @@
 using System.Collections.Generic;
+using System.IO;
 using System.Net;
 using System.Threading.Tasks;
 using Amazon.S3;
 using Amazon.S3.Model;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using osu.Framework.Extensions;
 using osu.Framework.Platform;
 
 namespace fluxel.Services.Content.Components.S3;
@@ -109,4 +111,32 @@ public class S3Helper : IStorageProvider
 
     Storage IStorageProvider.CreateStorage(string space, string path)
         => new S3Storage(this, space, path);
+
+    public void WriteBytes(string space, string path, byte[] content)
+    {
+        Client.PutObjectAsync(new PutObjectRequest
+        {
+            BucketName = space,
+            Key = path,
+            InputStream = new MemoryStream(content),
+            AutoCloseStream = true
+        });
+    }
+
+    public byte[] ReadBytes(string space, string path)
+    {
+        var response = Client.GetObjectAsync(new GetObjectRequest
+        {
+            BucketName = space,
+            Key = path
+        }).Result;
+
+        var res = response.ResponseStream;
+        var bytes = res.ReadAllRemainingBytesToArray();
+        res.Dispose();
+        return bytes;
+    }
+
+    public bool Exists(string space, string path)
+        => FileExists(space, path).Result;
 }

@@ -10,17 +10,18 @@ using fluxel.Models.Maps.Flags;
 using fluxel.Models.Users;
 using fluxel.Models.Users.Flags;
 using fluxel.Services.Content.Components;
-using fluxel.Services.Content.Components.S3;
 using fluxel.Services.Content.Extensions;
 using fluxel.Services.Content.Utils;
 using fluXis.IO;
 using fluXis.Modes;
 using fluXis.Online.API.Models.Maps;
+using fluXis.Utils;
 using Microsoft.Extensions.Logging;
 using Midori.API.Attributes;
 using Midori.API.Components;
 using Midori.Logging;
 using Midori.Networking;
+using osu.Framework.Extensions;
 using osu.Framework.Extensions.EnumExtensions;
 
 namespace fluxel.Services.Content.Controllers;
@@ -28,18 +29,18 @@ namespace fluxel.Services.Content.Controllers;
 [Controller("/uploads")]
 public class UploadsController
 {
-    private readonly IStorageProvider storageProvider;
+    private readonly IStorageProvider storage;
     private readonly ModelTranslator translator;
     private readonly DatabaseContext database;
     private readonly GameModeManager modes;
     private readonly ServerConfig config;
     private readonly Valkey? valkey;
 
-    public UploadsController(DatabaseContext database, ServerConfig config, IStorageProvider storageProvider, GameModeManager modes, ModelTranslator translator, Valkey? valkey = null)
+    public UploadsController(DatabaseContext database, ServerConfig config, IStorageProvider storage, GameModeManager modes, ModelTranslator translator, Valkey? valkey = null)
     {
         this.database = database;
         this.config = config;
-        this.storageProvider = storageProvider;
+        this.storage = storage;
         this.modes = modes;
         this.translator = translator;
         this.valkey = valkey;
@@ -72,8 +73,9 @@ public class UploadsController
         Logger.Log("Reading as zip...", level: LogLevel.Debug);
 
         using var zip = new ZipArchive(file);
+        var bytes = file.ReadAllBytesToArray();
         var zips = new ZipStorage(zip);
-        var set = new MapSet { UserID = auth.ID };
+        var set = new MapSet { UserID = auth.ID, SHA256Hash = MapUtils.GetHash(bytes) };
 
         string? background = null;
         string? cover = null;
@@ -119,21 +121,12 @@ public class UploadsController
         set.ArtistRomanized = first.ArtistRomanized;
         set.Status = MapSetStatus.Unsubmitted;
 
+        Logger.Log("Uploading to Storage...", level: LogLevel.Debug);
+        storage.WriteBytes("fluxel", $"mapsets/{set.SHA256Hash}.zip", bytes);
+
         Logger.Log("Saving to database...", level: LogLevel.Debug);
         database.MapSets.Add(set);
         database.SaveChanges();
-
-        Logger.Log("Uploading to S3...", level: LogLevel.Debug);
-        var storage = storageProvider.CreateStorage("fluxel", string.Empty);
-        var setStorage = storage.GetStorageForDirectory(Path.Combine("mapsets", $"{set.ID}"));
-
-        foreach (var entry in zip.Entries)
-        {
-            using var output = setStorage.GetStream(entry.FullName, FileAccess.Write, FileMode.Create);
-            using var stream = entry.Open();
-            stream.CopyTo(output);
-            if (output is S3WriteStream sws) sws.WriteToS3().Wait();
-        }
 
         Logger.Log("Generating assets...", level: LogLevel.Debug);
         cover ??= background;

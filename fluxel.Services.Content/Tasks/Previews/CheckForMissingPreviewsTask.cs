@@ -3,7 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using fluxel.Components.Tasks;
 using fluxel.Models;
-using fluxel.Services.Content.Components.S3;
+using fluxel.Services.Content.Components;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace fluxel.Services.Content.Tasks.Previews;
@@ -16,11 +16,11 @@ public class CheckForMissingPreviewsTask : IBasicTask
     {
         var database = services.GetRequiredService<DatabaseContext>();
         var tasks = services.GetRequiredService<TaskRunner>();
-        var s3 = services.GetRequiredService<S3Helper>();
+        var storage = services.GetRequiredService<IStorageProvider>();
 
         foreach (var set in database.MapSets.Select(x => x.ID))
         {
-            if (!await s3.FileExists("fluxel", $"previews/{set}.ogg"))
+            if (!storage.Exists("fluxel", $"previews/{set}.ogg"))
                 tasks.Schedule(new GeneratePreviewTask(set));
         }
     }

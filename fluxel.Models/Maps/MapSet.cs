@@ -22,6 +22,9 @@ public class MapSet
     [Column("user")]
     public long UserID { get; init; }
 
+    [Column("hash"), StringLength(64), Required]
+    public string SHA256Hash { get; set; } = string.Empty;
+
     [Column("title"), MaxLength(256)]
     public string Title { get; set; } = string.Empty;
 

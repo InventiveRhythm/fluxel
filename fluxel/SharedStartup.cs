@@ -205,8 +205,8 @@ public static class SharedStartup
             BundledSets = [.. envLongList("BUNDLED_SETS")],
             Limits = new ServerConfig.LimitsConfig
             {
-                MaxMapSets = Env.GetInt("LIMITS_MAX_MAPSETS"),
-                IncreasePerPure = Env.GetInt("LIMITS_INCREASE_PER_PURE")
+                MaxMapSets = Env.GetInt("LIMITS_MAX_MAPSETS", 9),
+                IncreasePerPure = Env.GetInt("LIMITS_INCREASE_PER_PURE", 3)
             },
             Urls = new ServerConfig.UrlConfig
             {

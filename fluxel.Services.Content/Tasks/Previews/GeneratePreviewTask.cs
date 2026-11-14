@@ -1,11 +1,13 @@
 ﻿using System;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Threading.Tasks;
 using fluxel.Components.Tasks;
 using fluxel.Models;
 using fluxel.Services.Content.Components;
 using fluxel.Services.Content.Components.S3;
+using fluXis.IO;
 using fluXis.Modes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,19 +31,19 @@ public class GeneratePreviewTask : IBasicTask
         var set = database.MapSets.Include(x => x.Maps).FirstOrDefault(x => x.ID == id);
         if (set is null) throw new ArgumentException($"No set with id {id} was found!");
 
-        var path = Path.Combine("mapsets", id.ToString());
-        var s3 = services.GetRequiredService<S3Helper>();
-        var storage = new S3Storage(s3, "fluxel", path);
+        var provider = services.GetRequiredService<IStorageProvider>();
+        var storage = provider.CreateStorage("fluxel", "mapsets");
+        using var archive = new ZipStorage(new ZipArchive(storage.GetStream($"{set.SHA256Hash}.zip", FileAccess.Read, FileMode.Open)));
 
         var map = set.Maps.First();
         var modes = services.GetRequiredService<GameModeManager>();
-        var format = modes.GetFormat(storage, Path.GetExtension(map.FileName));
+        var format = modes.GetFormat(archive, Path.GetExtension(map.FileName));
         if (format is null) throw new Exception($"Unknown format for file '{map.FileName}'.");
 
         var playable = format.Parse(map.FileName);
         if (playable is null) throw new Exception($"Failed to parse file '{map.FileName}'.");
 
-        if (!storage.Exists(playable.AudioFile))
+        if (!archive.Exists(playable.AudioFile))
             return;
 
         float time = playable.PreviewTime;
@@ -55,13 +57,13 @@ public class GeneratePreviewTask : IBasicTask
         }
 
         using var result = await services.GetRequiredService<PreviewGenerator>().Generate(
-            storage.GetStream(playable.AudioFile, FileAccess.Read, FileMode.Open),
+            archive.GetStream(playable.AudioFile, FileAccess.Read, FileMode.Open),
             playable.PreviewTime / 1000f,
             len / 1000f
         );
 
-        var root = new S3Storage(s3, "fluxel");
-        using var output = root.GetStream(Path.Combine("previews", $"{set.ID}.ogg"), FileAccess.Write, FileMode.Create);
+        var pws = provider.CreateStorage("fluxel", "previews");
+        using var output = pws.GetStream($"{set.ID}.ogg", FileAccess.Write, FileMode.Create);
         await result.CopyToAsync(output);
         if (output is S3WriteStream sws) await sws.WriteToS3();
     }
