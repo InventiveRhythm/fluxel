@@ -33,16 +33,18 @@ public class UploadsController
     private readonly ModelTranslator translator;
     private readonly DatabaseContext database;
     private readonly GameModeManager modes;
+    private readonly AssetResizer resizer;
     private readonly ServerConfig config;
     private readonly Valkey? valkey;
 
-    public UploadsController(DatabaseContext database, ServerConfig config, IStorageProvider storage, GameModeManager modes, ModelTranslator translator, Valkey? valkey = null)
+    public UploadsController(DatabaseContext database, ServerConfig config, IStorageProvider storage, GameModeManager modes, ModelTranslator translator, AssetResizer resizer, Valkey? valkey = null)
     {
         this.database = database;
         this.config = config;
         this.storage = storage;
         this.modes = modes;
         this.translator = translator;
+        this.resizer = resizer;
         this.valkey = valkey;
     }
 
@@ -131,14 +133,10 @@ public class UploadsController
         Logger.Log("Generating assets...", level: LogLevel.Debug);
         cover ??= background;
 
-        // TODO: generate background and cover
         if (!string.IsNullOrWhiteSpace(background) && zip.TryGetEntry(background, out var backgroundEntry))
-        {
-        }
-
+            resizer.WriteImage("fluxel", $"backgrounds/{set.ID}", AssetResizer.Background, backgroundEntry.Open());
         if (!string.IsNullOrWhiteSpace(cover) && zip.TryGetEntry(cover, out var coverEntry))
-        {
-        }
+            resizer.WriteImage("fluxel", $"covers/{set.ID}", AssetResizer.Square, coverEntry.Open());
 
         Logger.Log("Finishing up...", level: LogLevel.Debug);
 

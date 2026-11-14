@@ -21,6 +21,7 @@ internal abstract class Content
     {
         var (builder, config) = SharedStartup.CreateDefault();
         builder.Services.ParseConfiguration<S3Config>("S3");
+        builder.Services.AddSingleton<AssetResizer>();
         builder.SetupAPI(config);
         builder.SetupPostgres();
 
