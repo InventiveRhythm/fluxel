@@ -1,3 +1,5 @@
+using System;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -16,6 +18,7 @@ using fluXis.IO;
 using fluXis.Modes;
 using fluXis.Online.API.Models.Maps;
 using fluXis.Utils;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Midori.API.Attributes;
 using Midori.API.Components;
@@ -142,5 +145,105 @@ public class UploadsController
 
         _ = valkey?.Publish(Valkey.MapSetCreate, new ValkeyIDEvent(set.ID));
         return translator.ToAPI(set, mapInclude: MapIncludes.FileName);
+    }
+
+    [Authenticated, HttpRoute("/mapsets/:id", APIMethod.Patch)]
+    public APIReturn<APIMapSet> UpdateMapSet(
+        User auth,
+        long id,
+        [Source(ParameterSource.Form)] Stream file
+    )
+    {
+        var mapset = database.MapSets.Include(x => x.Maps).FirstOrDefault(x => x.ID == id);
+        if (mapset is null) return Returns.NotFound("mapset");
+
+        Debug.Assert(mapset.Maps.Count > 0);
+
+        if (mapset.UserID != auth.ID)
+            return Returns.Message(HttpStatusCode.Forbidden, "You are not the creator of this mapset.");
+        if (mapset.Status >= MapSetStatus.Pure)
+            return Returns.Message(HttpStatusCode.Forbidden, "You cannot update a purified mapset.");
+        if (file.Length > MapSet.MAX_PACKAGE_SIZE)
+            return Returns.Message(HttpStatusCode.BadRequest, "The file is too large. The maximum file size is 75MB.");
+
+        Logger.Log("Reading as zip...", level: LogLevel.Debug);
+
+        using var zip = new ZipArchive(file);
+        var bytes = file.ReadAllBytesToArray();
+        var zips = new ZipStorage(zip);
+        mapset.SHA256Hash = MapUtils.GetHash(bytes);
+
+        string? background = null;
+        string? cover = null;
+
+        Logger.Log("Checking entries...", level: LogLevel.Debug);
+
+        foreach (var entry in zips.GetFiles(string.Empty))
+        {
+            var format = modes.GetFormat(zips, Path.GetExtension(entry));
+            if (format is null || !format.IsChart(entry)) continue;
+
+            Logger.Log($"Parsing '{entry}'...", level: LogLevel.Debug);
+
+            var chart = format.Parse(entry);
+            if (chart is null) return Returns.Message(HttpStatusCode.BadRequest, $"{entry} could not be parsed as a chart.");
+
+            // TODO: check mode
+
+            if (!chart.Validate(out var issue))
+                return Returns.Message(HttpStatusCode.BadRequest, $"The map {entry} is invalid. ({issue})");
+
+            if (string.IsNullOrWhiteSpace(background) && !string.IsNullOrWhiteSpace(chart.BackgroundFile))
+                background = chart.BackgroundFile;
+            if (string.IsNullOrWhiteSpace(cover) && !string.IsNullOrWhiteSpace(chart.CoverFile))
+                cover = chart.CoverFile;
+
+            var map = mapset.Maps.FirstOrDefault(x => x.FileName == entry);
+            map ??= new Map { MapSet = mapset, FileName = entry };
+            if (!mapset.Maps.Contains(map)) mapset.Maps.Add(map);
+
+            Logger.Log("Writing into database map...", level: LogLevel.Debug);
+            chart.WriteIntoDatabase(database, map, mapset.UserID);
+        }
+
+        Logger.Log("Checking removed maps...", level: LogLevel.Debug);
+
+        foreach (var map in mapset.Maps.ToArray())
+        {
+            if (!zips.Exists(map.FileName))
+                mapset.Maps.Remove(map);
+        }
+
+        if (mapset.Maps.Count == 0)
+            return Returns.Message(HttpStatusCode.BadRequest, "The zip file does not contain any valid map files.");
+
+        Logger.Log("Assigning set metadata...", level: LogLevel.Debug);
+
+        var first = mapset.Maps.First();
+        mapset.Title = first.Title;
+        mapset.TitleRomanized = first.TitleRomanized;
+        mapset.Artist = first.Artist;
+        mapset.ArtistRomanized = first.ArtistRomanized;
+        mapset.LastUpdated = DateTime.UtcNow;
+
+        Logger.Log("Uploading to Storage...", level: LogLevel.Debug);
+        storage.WriteBytes("fluxel", $"mapsets/{mapset.SHA256Hash}.zip", bytes);
+
+        Logger.Log("Saving to database...", level: LogLevel.Debug);
+        database.SaveChanges();
+
+        Logger.Log("Generating assets...", level: LogLevel.Debug);
+        cover ??= background;
+
+        if (!string.IsNullOrWhiteSpace(background) && zip.TryGetEntry(background, out var backgroundEntry))
+            resizer.WriteImage("fluxel", $"backgrounds/{mapset.ID}", AssetResizer.Background, backgroundEntry.Open());
+        if (!string.IsNullOrWhiteSpace(cover) && zip.TryGetEntry(cover, out var coverEntry))
+            resizer.WriteImage("fluxel", $"covers/{mapset.ID}", AssetResizer.Square, coverEntry.Open());
+
+        Logger.Log("Finishing up...", level: LogLevel.Debug);
+
+        // TODO: make API emit a queue update
+        _ = valkey?.Publish(Valkey.MapSetUpdate, new ValkeyIDEvent(mapset.ID));
+        return translator.ToAPI(mapset, mapInclude: MapIncludes.FileName);
     }
 }
