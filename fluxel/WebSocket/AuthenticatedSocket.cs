@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using fluxel.Constants;
-using fluxel.Database.Extensions;
 using fluxel.Models;
 using fluxel.Models.Users;
 using JetBrains.Annotations;

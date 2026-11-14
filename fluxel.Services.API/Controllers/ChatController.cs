@@ -4,7 +4,6 @@ using System.Linq;
 using fluxel.API;
 using fluxel.Components;
 using fluxel.Components.IPC;
-using fluxel.Database.Extensions;
 using fluxel.Models;
 using fluxel.Models.Chat;
 using fluxel.Models.Users;

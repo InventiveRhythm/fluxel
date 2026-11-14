@@ -2,7 +2,6 @@ using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using fluxel.Components;
 using fluxel.Config;
-using fluxel.Database.Extensions;
 using fluxel.Models;
 using fluxel.Models.Maps;
 using fluxel.Models.Maps.Flags;

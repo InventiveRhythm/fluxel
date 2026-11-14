@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using fluxel.Components;
 using fluxel.Constants;
-using fluxel.Database.Extensions;
 using fluxel.Models;
 using fluxel.Models.Clubs;
 using fluxel.Models.Notifications;

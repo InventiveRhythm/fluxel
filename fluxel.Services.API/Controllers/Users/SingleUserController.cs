@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using fluxel.Components;
 using fluxel.Constants;
-using fluxel.Database.Extensions;
 using fluxel.Models;
 using fluxel.Models.Users;
 using fluxel.Models.Users.Flags;
@@ -167,24 +166,6 @@ public class SingleUserController
         tasks.Schedule(new RecalculateUserTask(id));
         return Returns.Okay();
     }*/
-
-    [HttpRoute("/scores")]
-    public APIReturn<APIUserScores> Scores(long id)
-    {
-        if (!database.Users.TryFind(out var user, id))
-            return Returns.NotFound("user");
-
-        // TODO
-        return new APIUserScores([], []);
-        /*var includes = new List<ScoreIncludes> { ScoreIncludes.Map };
-        var sc = scores.GetByUser(user.ID);
-
-        return new APIUserScores
-        (
-            user.GetRecentScores(cache, sc).Select(x => translator.ToAPI(x, includes)).ToList(),
-            user.GetBestScores(cache, sc).Select(x => translator.ToAPI(x, includes)).ToList()
-        );*/
-    }
 
     [Authenticated]
     [HttpRoute("/username", APIMethod.Patch)]
