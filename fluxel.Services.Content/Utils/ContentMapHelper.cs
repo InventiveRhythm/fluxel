@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using fluxel.Models;
@@ -55,7 +56,7 @@ public static class ContentMapHelper
         map.Length = (long)(chart.EndTime - chart.StartTime);
 
         var hits = chart.ObjectsOfType<HitObject>();
-        map.HitObjectCounts = hits.GroupBy(getLocationFor).ToDictionary(x => x.Key, x => x.LongCount());
+        map.HitObjectCounts = hits.SelectMany(getAllObjects).GroupBy(getLocationFor).ToDictionary(x => x.Key, x => x.LongCount());
 
         var events = chart.ObjectsOfType<IMapEvent>();
         map.EventTags = [.. events.GroupBy(getLocationFor).Select(x => x.Key)];
@@ -63,6 +64,12 @@ public static class ContentMapHelper
         if (svs.Length >= 20) map.EventTags = [.. map.EventTags, getLocationFor(svs[0])];
 
         // TODO: accent color
+    }
+
+    private static IEnumerable<HitObject> getAllObjects(HitObject obj)
+    {
+        obj.CreateNestedObjects();
+        return [obj, .. obj.NestedObjects.SelectMany(getAllObjects)];
     }
 
     private static ResourceLocation getLocationFor(ITimedObject obj)
