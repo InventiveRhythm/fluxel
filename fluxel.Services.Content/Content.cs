@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Threading;
 using System.Threading.Tasks;
 using Amazon.S3;
 using Amazon.S3.Model;
@@ -57,8 +56,6 @@ internal abstract class Content
         await valkey.Subscribe<ValkeyIDEvent>(Valkey.MapSetUpdate, ev => tasks.Schedule(new GeneratePreviewTask(ev.ID)));
         await valkey.Subscribe<ValkeyIDEvent>(Valkey.MapRating, ev => tasks.Schedule(new RecalculateMapRatingTask(ev.ID)));
 
-        await tasks.StartAsync(CancellationToken.None);
         await host.RunAsync();
-        await tasks.StopAsync(CancellationToken.None);
     }
 }

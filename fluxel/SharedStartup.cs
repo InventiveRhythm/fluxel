@@ -58,9 +58,11 @@ public static class SharedStartup
             services.AddScoped<Donations>();
             services.AddScoped<MailDelivery>();
             services.AddScoped<ModelTranslator>();
-            services.AddSingleton<TaskRunner>();
             services.AddSingleton<UrlFormatter>();
             services.AddSingleton<GameModeManager, ServerGameModeManager>();
+
+            services.AddSingleton<TaskRunner>();
+            services.AddHostedService(s => s.GetRequiredService<TaskRunner>());
         }
 
         public void ParseConfiguration<T>(string prefix)

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,6 +19,8 @@ public class TaskRunner : BackgroundService
     private object @lock { get; } = new { };
     private List<ScheduledTask> tasks { get; } = new();
 
+    private readonly string name;
+
     public IReadOnlyList<ScheduledTask> Queue
     {
         get
@@ -30,13 +33,13 @@ public class TaskRunner : BackgroundService
 
     public TaskRunner(ILoggerFactory loggerFactory, IServiceProvider services)
     {
+        name = $"{Assembly.GetEntryAssembly()?.GetName().Name?.Split('.').Last().ToLowerInvariant() ?? "unknown"}";
         logger = loggerFactory.CreateLogger("Tasks");
         this.services = services;
     }
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        logger.LogInformation("Starting Task Runner.");
         return loop(stoppingToken);
     }
 
