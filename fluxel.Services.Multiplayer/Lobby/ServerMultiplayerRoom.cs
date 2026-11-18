@@ -11,6 +11,7 @@ using fluXis.Online.API.Models.Users;
 using fluXis.Scoring;
 using Microsoft.Extensions.Logging;
 using osu.Framework.Extensions.IEnumerableExtensions;
+using StackExchange.Redis;
 
 namespace fluxel.Services.Multiplayer.Lobby;
 
@@ -30,6 +31,7 @@ public class ServerMultiplayerRoom
     public List<string> CurrentMods { get; set; } = new();
 
     public IEnumerable<MultiplayerSocket> All => Participants.Select(x => x.Socket);
+    public RedisKey ValkeyKey => $"multiplayer:lobby:{RoomID}";
 
     public readonly SemaphoreSlim RoomLock = new(1, 1);
 

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using fluxel.Components;
+using fluxel.Components.IPC;
 using fluxel.Models;
 using fluxel.Services.Multiplayer.Lobby;
 using fluxel.Utils;
@@ -21,9 +22,12 @@ public class MultiplayerSocket : AuthenticatedSocket<IMultiplayerServer, IMultip
 
     public IEnumerable<MultiplayerSocket> All => Room is null ? [] : Room.All;
 
-    public MultiplayerSocket(IServiceProvider services)
+    private readonly Valkey valkey;
+
+    public MultiplayerSocket(IServiceProvider services, Valkey valkey)
         : base(services)
     {
+        this.valkey = valkey;
     }
 
     public Task<MultiplayerRoom> CreateRoom(string name, MultiplayerPrivacy privacy, string password, long map, string hash)
@@ -35,6 +39,7 @@ public class MultiplayerSocket : AuthenticatedSocket<IMultiplayerServer, IMultip
         var translator = scope.ServiceProvider.GetRequiredService<ModelTranslator>();
 
         Room = MultiplayerRoomManager.Create(this, name, privacy, password, map);
+        valkey.Database.StringSet($"multiplayer:player:{UserID}", $"{Room.RoomID}");
         return Task.FromResult(Room.ToAPI(translator));
     }
 
@@ -62,7 +67,6 @@ public class MultiplayerSocket : AuthenticatedSocket<IMultiplayerServer, IMultip
 
         using var scope = Services.CreateScope();
         using var db = UseDatabase(scope.ServiceProvider);
-        var translator = scope.ServiceProvider.GetRequiredService<ModelTranslator>();
 
         if (!db.Users.TryFind(out _, UserID))
             return null!;
@@ -71,6 +75,9 @@ public class MultiplayerSocket : AuthenticatedSocket<IMultiplayerServer, IMultip
         room.Participants.Add(participant);
         Room = room;
 
+        valkey.Database.StringSet(Room.ValkeyKey, $"{Room.RoomID}");
+
+        var translator = scope.ServiceProvider.GetRequiredService<ModelTranslator>();
         await All.ForEachAsync(c => c.Client.UserJoined(participant.ToAPI(translator)));
         return Room.ToAPI(translator);
     }
@@ -92,6 +99,7 @@ public class MultiplayerSocket : AuthenticatedSocket<IMultiplayerServer, IMultip
 
         await All.ForEachAsync(c => c.Client.UserLeft(user.ID));
         Room.Participants.Remove(user);
+        valkey.Database.KeyDelete($"multiplayer:player:{UserID}");
 
         // who knows maybe they leave in the middle of a game
         // while all others are done
@@ -107,7 +115,10 @@ public class MultiplayerSocket : AuthenticatedSocket<IMultiplayerServer, IMultip
             }
         }
         else
+        {
             MultiplayerRoomManager.Remove(Room);
+            valkey.Database.KeyDelete($"multiplayer:lobby:{Room.RoomID}");
+        }
 
         Room = null;
     }
