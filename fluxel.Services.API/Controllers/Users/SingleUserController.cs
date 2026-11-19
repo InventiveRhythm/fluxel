@@ -5,6 +5,7 @@ using fluxel.API;
 using fluxel.Components;
 using fluxel.Constants;
 using fluxel.Models;
+using fluxel.Models.Maps.Flags;
 using fluxel.Models.Users;
 using fluxel.Models.Users.Flags;
 using fluxel.Utils;
@@ -155,8 +156,18 @@ public class SingleUserController
         if (!database.Users.TryFind(out var user, id))
             return Returns.NotFound("user");
 
-        // TODO: get and fill out maps
-        return new APIUserMaps([], [], []);
+        var uploaded = database.MapSets.Where(x => x.UserID == id).ToArray();
+        var guest = database.Maps.Include(x => x.MapSet)
+                            .Where(x => x.MapperIDs.Contains(id) && x.MapSet!.UserID != id)
+                            .ToArray()
+                            .Select(x => x.MapSet!)
+                            .DistinctBy(x => x.ID);
+
+        return new APIUserMaps(
+            [.. uploaded.Where(x => x.Status >= MapSetStatus.Pure).Select(x => translator.ToAPI(x))],
+            [.. uploaded.Where(x => x.Status < MapSetStatus.Pure).Select(x => translator.ToAPI(x))],
+            [.. guest.Select(x => translator.ToAPI(x))]
+        );
     }
 
     // TODO: move to admin
