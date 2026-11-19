@@ -66,6 +66,7 @@ public class RoomManager : BackgroundService
         valkey.Database.SetRemove($"multiplayer:{Region}:rooms", room.StringID);
     }
 
+    public ServerRoom? Find(string id) => rooms.FirstOrDefault(x => x.Value.StringID == id).Value;
     public ServerRoom? Find(long id) => rooms.GetValueOrDefault(id);
 
     public override Task StartAsync(CancellationToken cancellationToken)

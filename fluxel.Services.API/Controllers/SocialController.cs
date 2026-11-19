@@ -1,11 +1,9 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using fluxel.Components;
 using fluxel.Models;
 using fluxel.Models.Users;
 using fluxel.Models.Users.Flags;
-using fluXis.Online.API.Models.Multi;
 using fluXis.Online.API.Models.Notifications;
 using fluXis.Online.API.Models.Social;
 using Microsoft.EntityFrameworkCore;
@@ -35,8 +33,6 @@ public class SocialController
                                 .Where(x => x.FollowerID == auth.ID)
                                 .ToArray();
 
-        var lobbies = new List<MultiplayerRoom>();
-
         // TODO: put multi lobbies in valkey
         // if (multi != null)
         // lobbies = following.Select(multi.WithPlayer).OfType<MultiplayerRoom>().ToList();
@@ -44,7 +40,7 @@ public class SocialController
         return new APIFriends
         {
             Users = [.. following.Select(x => translator.ToAPI(x.Followee, auth.ID, include: UserIncludes.LastLogin | UserIncludes.Following))],
-            Rooms = lobbies
+            Rooms = []
         };
     }
 

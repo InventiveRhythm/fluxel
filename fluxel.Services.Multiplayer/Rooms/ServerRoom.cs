@@ -15,6 +15,7 @@ using fluXis.Online.API.Models.Maps;
 using fluXis.Online.API.Models.Multi;
 using fluXis.Online.API.Models.Users;
 using fluXis.Online.Exceptions;
+using fluXis.Scoring;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using osu.Framework.Extensions.IEnumerableExtensions;
@@ -205,7 +206,7 @@ public class ServerRoom
             return;
 
         var scores = participants.Select(u => u.Score)
-                                 .Where(x => x != null).ToList();
+                                 .OfType<ScoreInfo>().ToArray();
 
         await Sockets.ForEachAsync(c => c.Client.EveryoneFinished(scores));
 
@@ -245,7 +246,7 @@ public class ServerRoom
 
     public MultiplayerRoom ToAPI(ModelTranslator translator) => new()
     {
-        RoomID = ID,
+        RoomID = StringID,
         Name = Name,
         Privacy = Privacy,
         Host = translator.ToAPI(translator.Database.Users.Find(HostID)) ?? APIUser.CreateUnknown(HostID),

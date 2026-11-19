@@ -242,13 +242,12 @@ public class ModelTranslator
             BPM = map.BPM,
             Length = map.Length,
             Rating = map.DifficultyRating,
-            // MaxCombo = map.MaxCombo, // TODO
-            // NoteCount = map.Hits, // TODO
-            // LongNoteCount = map.LongNotes, // TODO
+            ObjectCounts = map.HitObjectCounts,
+            MaxCombo = map.HitObjectCounts.Sum(x => x.Value),
             // NotesPerSecond = map.NotesPerSecond, // TODO
             AccuracyDifficulty = map.AccuracyDifficulty,
             HealthDifficulty = map.HealthDifficulty,
-            // Effects = map.Effects, // TODO
+            Events = map.EventTags,
             Color = map.AccentColor.ToRGBA()
         };
 

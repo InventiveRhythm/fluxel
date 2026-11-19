@@ -1,4 +1,3 @@
-using System;
 using System.Linq;
 using fluxel.Components;
 using fluxel.Components.IPC;
@@ -46,7 +45,7 @@ public class MultiplayerController
 
             return new MultiplayerRoom
             {
-                RoomID = BitConverter.ToInt64(Convert.FromHexString(id.ToString())),
+                RoomID = id.ToString(),
                 Name = data["name"],
                 Privacy = (MultiplayerPrivacy)(int)data["privacy"],
                 Host = translator.ToAPI(database.Users.Find((long)players.First())) ?? APIUser.CreateUnknown((long)players.First()),

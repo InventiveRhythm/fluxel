@@ -51,7 +51,7 @@ public class MultiplayerSocket : AuthenticatedSocket<IMultiplayerServer, IMultip
         return Room.ToAPI(translator);
     }
 
-    public async Task<MultiplayerRoom> JoinRoom(long id, string password)
+    public async Task<MultiplayerRoom> JoinRoom(string id, string password)
     {
         if (Room is not null)
             throw RoomException.AlreadyInRoom();
@@ -132,7 +132,7 @@ public class MultiplayerSocket : AuthenticatedSocket<IMultiplayerServer, IMultip
         await Room.TransferHost(id);
     }
 
-    public async Task<bool> UpdateMap(long map, string hash, List<string> mods)
+    public async Task<bool> UpdateMap(long map, string hash, string[] mods)
     {
         if (Room is null) throw RoomException.NotInRoom();
         if (Room.HostID != UserID) throw RoomException.NotHost();
