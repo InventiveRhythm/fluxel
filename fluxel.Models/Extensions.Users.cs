@@ -60,7 +60,7 @@ public static partial class Extensions
 
             var delta = DateTime.Now - created;
             var years = delta.Days / 365f;
-            max += (int)Math.Floor(incPerYear * years);
+            max += Math.Max(0, (int)Math.Floor(incPerYear * years));
 
             return (ctx.MapSets.Count(x => x.UserID == id), max);
         }

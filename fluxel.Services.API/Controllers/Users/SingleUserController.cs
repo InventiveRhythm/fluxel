@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using fluxel.API;
 using fluxel.Components;
+using fluxel.Config;
 using fluxel.Constants;
 using fluxel.Models;
 using fluxel.Models.Maps.Flags;
@@ -24,11 +25,13 @@ public class SingleUserController
 {
     private readonly DatabaseContext database;
     private readonly ModelTranslator translator;
+    private readonly ServerConfig config;
 
-    public SingleUserController(DatabaseContext database, ModelTranslator translator)
+    public SingleUserController(DatabaseContext database, ModelTranslator translator, ServerConfig config)
     {
         this.database = database;
         this.translator = translator;
+        this.config = config;
     }
 
     [Authenticated(Required = false)]
@@ -184,11 +187,26 @@ public class SingleUserController
                             .Select(x => x.MapSet!)
                             .DistinctBy(x => x.ID);
 
-        return new APIUserMaps(
+        var maps = new APIUserMaps(
             [.. uploaded.Where(x => x.Status >= MapSetStatus.Pure).Select(x => translator.ToAPI(x))],
             [.. uploaded.Where(x => x.Status < MapSetStatus.Pure).Select(x => translator.ToAPI(x))],
             [.. guest.Select(x => translator.ToAPI(x))]
         );
+
+        if (auth?.ID == id)
+        {
+            var limit = database.Users.GetUploadLimit(
+                id, database,
+                config.Limits.MaxMapSets,
+                config.Limits.IncreasePerPure,
+                config.Limits.IncreasePerYear
+            );
+
+            maps.LimitUploadedCount = limit.cur;
+            maps.LimitMaximumCount = limit.max;
+        }
+
+        return maps;
     }
 
     // TODO: move to admin
