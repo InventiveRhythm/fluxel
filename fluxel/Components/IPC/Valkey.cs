@@ -21,6 +21,8 @@ public class Valkey
 
     public static RedisChannel MapRating { get; } = RedisChannel.Literal("map:rating");
 
+    public static RedisChannel ScoreSubmit { get; } = RedisChannel.Literal("score:submit");
+
     public static RedisChannel UserCreate { get; } = RedisChannel.Literal("user:create");
     public static RedisChannel UserOnline { get; } = RedisChannel.Literal("user:online");
     public static RedisChannel UserOffline { get; } = RedisChannel.Literal("user:offline");

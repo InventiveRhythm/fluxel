@@ -3,12 +3,14 @@ using System.Collections.Generic;
 using System.Linq;
 using fluxel.API;
 using fluxel.Components;
+using fluxel.Components.IPC;
 using fluxel.Models;
 using fluxel.Models.Maps.Flags;
 using fluxel.Models.Scores;
 using fluxel.Models.Users;
 using fluxel.Models.Users.Flags;
 using fluxel.Services.Chronicle.Components;
+using fluxel.Services.Chronicle.Extensions;
 using fluxel.Utils;
 using fluXis.Modes;
 using fluXis.Mods;
@@ -35,13 +37,15 @@ public class ScoreController
     private readonly ModelTranslator translator;
     private readonly ScoreTickets tickets;
     private readonly GameModeManager modes;
+    private readonly Valkey valkey;
 
-    public ScoreController(DatabaseContext database, ModelTranslator translator, ScoreTickets tickets, GameModeManager modes)
+    public ScoreController(DatabaseContext database, ModelTranslator translator, ScoreTickets tickets, GameModeManager modes, Valkey valkey)
     {
         this.database = database;
         this.translator = translator;
         this.tickets = tickets;
         this.modes = modes;
+        this.valkey = valkey;
     }
 
     [Authenticated, HttpRoute("/ticket", APIMethod.Post)]
@@ -94,7 +98,7 @@ public class ScoreController
         if (map == null)
             return Returns.Message(HttpStatusCode.NotFound, "This map is not uploaded to the server!");
 
-        // var currentFirst =
+        // TODO: check if replay is uploaded
 
         if (!tickets.Tickets.TryGetValue(payload.Ticket, out var ticket) || ticket.MapID != map.ID)
             return invalid();
@@ -161,14 +165,30 @@ public class ScoreController
             >= 70 => ScoreRank.C,
             _ => ScoreRank.D
         };
+        database.Scores.Add(score);
         database.SaveChanges();
 
-        // TODO: recalc
+        // TODO: check if top score matches this id, announce new first place
+        // TODO: recalculate clubs
+        _ = valkey.Publish(Valkey.ScoreSubmit, new ValkeyIDEvent(score.ID));
+
+        if (map.MapSet!.Status < MapSetStatus.Pure)
+            return Returns.Message(HttpStatusCode.BadRequest, "This map is not pure!");
+
+        var statsOld = database.UserStatistics.FirstOrDefault(x => x.UserID == auth.ID && x.Mode == map.Mode);
+        var ovr = statsOld?.RatingOverall ?? 0;
+        var ptr = statsOld?.RatingPotential ?? 0;
+        var rank = auth.GetRank(database, map.Mode);
+
+        auth.Recalculate(database, map.Mode);
+        database.SaveChanges();
+
+        var statsNew = database.UserStatistics.FirstOrDefault(x => x.UserID == auth.ID && x.Mode == map.Mode);
 
         return new ScoreSubmissionStats(
             translator.ToAPI(score),
-            0, 0, 0,
-            0, 0, 0
+            ovr, ptr, rank,
+            statsNew?.RatingOverall ?? 0, statsNew?.RatingPotential ?? 0, auth.GetRank(database, map.Mode)
         );
 
         StatusReturn invalid() => Returns.Message(HttpStatusCode.BadRequest, "Failed to verify score.");

@@ -16,7 +16,6 @@ using Microsoft.EntityFrameworkCore;
 using Midori.API.Attributes;
 using Midori.API.Components;
 using Midori.Networking;
-using rhym;
 
 namespace fluxel.Services.API.Controllers.Users;
 
@@ -34,21 +33,18 @@ public class SingleUserController
 
     [Authenticated(Required = false)]
     [HttpRoute("/")]
-    public APIReturn<APIUser> User(User? auth, [AtMe] long id, [Source(ParameterSource.Query)] string? mode)
+    public APIReturn<APIUser> User(User? auth, [AtMe] long id)
     {
         if (!database.Users.TryFind(out var user, id))
             return Returns.NotFound();
 
         var includes = UserIncludes.CreatedAt
-                       | UserIncludes.LastLogin
-                       | UserIncludes.Statistics;
+                       | UserIncludes.LastLogin;
 
         if (auth != null)
             includes |= UserIncludes.Following;
 
-        ResourceLocation? rl = null;
-        if (!string.IsNullOrWhiteSpace(mode)) rl = mode;
-        return translator.ToAPI(user, auth?.ID ?? -1, rl, includes);
+        return translator.ToAPI(user, auth?.ID ?? -1, includes);
     }
 
     [Authenticated]
@@ -128,6 +124,31 @@ public class SingleUserController
         }
 
         return translator.ToAPI(user);
+    }
+
+    [HttpRoute("/stats")]
+    public APIReturn<APIUserStatistics> Statistics([AtMe] long id, [Source(ParameterSource.Query)] string mode = "flux:keys/4")
+    {
+        if (!database.Users.Include(x => x.Statistics).TryFind(out var user, x => x.ID == id))
+            return Returns.NotFound("user");
+
+        var stats = user.Statistics.FirstOrDefault(x => x.Mode == mode);
+        if (stats is null) return new APIUserStatistics();
+
+        var scores = database.Scores.Where(x => x.UserID == id && x.Map!.Mode == mode && x.Map.MapSet!.Status >= MapSetStatus.Pure).ToArray();
+
+        return new APIUserStatistics
+        {
+            OverallRating = stats.RatingOverall,
+            PotentialRating = stats.RatingPotential,
+            OverallAccuracy = scores.Sum(x => x.Accuracy) / scores.Length,
+            MaxCombo = scores.Select(x => x.HighestCombo).Max(),
+            RankedScore = stats.TotalScore,
+            GlobalRank = user.GetRank(database, stats.Mode),
+            CountryRank = user.GetRank(database, stats.Mode, true),
+            PlayCount = scores.Length,
+            TotalNotes = scores.Sum(x => x.FlawlessCount + x.PerfectCount + x.GreatCount + x.AlrightCount + x.OkayCount)
+        };
     }
 
     [HttpRoute("/followers")]

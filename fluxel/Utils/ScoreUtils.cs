@@ -1,4 +1,5 @@
 ﻿using System.Globalization;
+using System.Linq;
 using fluxel.Models.Maps;
 using fluxel.Models.Scores;
 
@@ -10,7 +11,7 @@ public static class ScoreUtils
     {
         var maxScore = (int)(1000000 * getMulitpliers(score));
         var accBased = (int)(score.Accuracy / 100f * (maxScore * .9f));
-        var comboBased = (int)(score.HighestCombo / (float)0 /*map.MaxCombo*/ * (maxScore * .1f));
+        var comboBased = (int)(score.HighestCombo / (float)map.HitObjectCounts.Sum(x => x.Value) * (maxScore * .1f));
         return accBased + comboBased;
     }
 

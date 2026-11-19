@@ -30,7 +30,6 @@ using Midori.Utils;
 using Newtonsoft.Json.Linq;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Extensions.EnumExtensions;
-using rhym;
 using ClubInviteNotification = fluxel.Models.Notifications.ClubInviteNotification;
 
 namespace fluxel.Components;
@@ -103,7 +102,7 @@ public class ModelTranslator
     }
 
     [return: NotNullIfNotNull(nameof(user))]
-    public APIUser? ToAPI(User? user, long reqID = -1, ResourceLocation? mode = null, UserIncludes include = 0, UserExcludes exclude = 0)
+    public APIUser? ToAPI(User? user, long reqID = -1, UserIncludes include = 0, UserExcludes exclude = 0)
     {
         if (user is null)
             return null;
@@ -156,36 +155,8 @@ public class ModelTranslator
         if (include.HasFlagFast(UserIncludes.Flags))
             u.Flags = (long)user.BanFlags;
 
-        // TODO
-        // if (include.HasFlagFast(UserIncludes.Following) && reqID >= 0)
-        // u.Following = users.GetFollowState(reqID, user.ID);
-
-        if (include.HasFlagFast(UserIncludes.Statistics))
-        {
-            // TODO
-            /*var stats = new APIUserStatistics
-            {
-                MaxCombo = user.MaxCombo,
-                RankedScore = user.RankedScore,
-                OverallAccuracy = user.OverallAccuracy,
-                CountryRank = user.GetCountryRank(Cache, mode),
-                GlobalRank = user.GetGlobalRank(Cache, mode)
-            };
-
-            if (mode != 0)
-            {
-                var m = user.GetModeStatistics(mode);
-                stats.OverallRating = m.OverallRating;
-                stats.PotentialRating = m.PotentialRating;
-            }
-            else
-            {
-                stats.OverallRating = user.OverallRating;
-                stats.PotentialRating = user.PotentialRating;
-            }
-
-            u.Statistics = stats;*/
-        }
+        if (include.HasFlagFast(UserIncludes.Following) && reqID >= 0)
+            u.Following = Database.UserFollows.GetState(reqID, user.ID);
 
         return u;
     }
