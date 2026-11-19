@@ -77,7 +77,7 @@ public static class SharedStartup
                     if (!property.CanWrite)
                         return;
 
-                    var name = $"FLUXEL_{prefix.ToUpperInvariant()}_{property.Name.Underscore().ToUpper()}";
+                    var name = $"FLUXEL_{prefix.ToUpperInvariant()}_{property.Name.Underscore().ToUpperInvariant()}";
                     name = name.Replace("__", "_");
                     Logger.Log($"{property.Name} -> {name}");
 

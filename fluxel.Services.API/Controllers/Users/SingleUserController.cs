@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using fluxel.API;
 using fluxel.Components;
 using fluxel.Constants;
 using fluxel.Models;
@@ -32,7 +33,7 @@ public class SingleUserController
 
     [Authenticated(Required = false)]
     [HttpRoute("/")]
-    public APIReturn<APIUser> User(User? auth, long id, [Source(ParameterSource.Query)] string? mode)
+    public APIReturn<APIUser> User(User? auth, [AtMe] long id, [Source(ParameterSource.Query)] string? mode)
     {
         if (!database.Users.TryFind(out var user, id))
             return Returns.NotFound();
@@ -51,7 +52,7 @@ public class SingleUserController
 
     [Authenticated]
     [HttpRoute("/", APIMethod.Patch)]
-    public APIReturn<APIUser> EditUser(User auth, long id, [Source(ParameterSource.Body)] UserProfileUpdatePayload payload)
+    public APIReturn<APIUser> EditUser(User auth, [AtMe] long id, [Source(ParameterSource.Body)] UserProfileUpdatePayload payload)
     {
         if (!database.Users.TryFind(out var user, id))
             return Returns.NotFound("user");
@@ -129,7 +130,7 @@ public class SingleUserController
     }
 
     [HttpRoute("/followers")]
-    public APIReturn<List<APIUser>> Followers(long id)
+    public APIReturn<List<APIUser>> Followers([AtMe] long id)
     {
         if (!database.Users.TryFind(out var user, id))
             return Returns.NotFound("user");
@@ -149,7 +150,7 @@ public class SingleUserController
 
     [Authenticated(Required = false)]
     [HttpRoute("/maps")]
-    public APIReturn<APIUserMaps> Maps(User? auth, long id)
+    public APIReturn<APIUserMaps> Maps(User? auth, [AtMe] long id)
     {
         if (!database.Users.TryFind(out var user, id))
             return Returns.NotFound("user");
@@ -169,7 +170,7 @@ public class SingleUserController
 
     [Authenticated]
     [HttpRoute("/username", APIMethod.Patch)]
-    public APIReturn<object> ChangeUsername(User auth, long id, [Source(ParameterSource.Form)] string username)
+    public APIReturn<object> ChangeUsername(User auth, [AtMe] long id, [Source(ParameterSource.Form)] string username)
     {
         if (auth.ID != id)
             return Returns.Message(HttpStatusCode.Forbidden, "You cannot change other user's usernames.");

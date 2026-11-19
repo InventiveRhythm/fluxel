@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using fluxel.API;
 using fluxel.Components;
 using fluxel.Models;
 using fluxel.Models.Maps.Flags;
@@ -255,7 +256,7 @@ public class ScoreController
     }
 
     [HttpRoute("/users/:id")]
-    public APIReturn<APIUserScores> User(long id)
+    public APIReturn<APIUserScores> User([AtMe] long id)
     {
         if (!database.Users.TryFind(out var user, id))
             return Returns.NotFound("user");

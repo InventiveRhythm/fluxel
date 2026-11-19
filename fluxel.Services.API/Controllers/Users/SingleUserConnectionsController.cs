@@ -1,6 +1,7 @@
 using System;
 using System.Net;
 using System.Net.Http;
+using fluxel.API;
 using fluxel.Config;
 using fluxel.Models;
 using fluxel.Models.Users;
@@ -34,7 +35,7 @@ public class SingleUserConnectionsController
 
     [Authenticated]
     [HttpRoute("/discord")]
-    public APIReturn<string> GetDiscord(User auth, long id)
+    public APIReturn<string> GetDiscord(User auth, [AtMe] long id)
     {
         if (auth.ID != id)
             return Returns.Message(HttpStatusCode.Forbidden, "You cannot do this with another user.");
@@ -47,7 +48,7 @@ public class SingleUserConnectionsController
 
     [Authenticated]
     [HttpRoute("/discord", APIMethod.Put)]
-    public APIReturn<string> Discord(User auth, long id, [Source(ParameterSource.Body)] DiscordConnectionPayload payload)
+    public APIReturn<string> Discord(User auth, [AtMe] long id, [Source(ParameterSource.Body)] DiscordConnectionPayload payload)
     {
         if (auth.ID != id)
             return Returns.Message(HttpStatusCode.Forbidden, "You cannot connect accounts for other users.");
@@ -99,7 +100,7 @@ public class SingleUserConnectionsController
 
     [Authenticated]
     [HttpRoute("/steam", APIMethod.Put)]
-    public APIReturn<ulong> Steam(User auth, long id, [Source(ParameterSource.Form)] string token)
+    public APIReturn<ulong> Steam(User auth, [AtMe] long id, [Source(ParameterSource.Form)] string token)
     {
         if (auth.ID != id)
             return Returns.Message(HttpStatusCode.Forbidden, "You cannot connect accounts for other users.");

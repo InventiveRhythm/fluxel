@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using fluxel.API;
 using fluxel.Components;
 using fluxel.Models;
 using fluxel.Models.Users;
@@ -24,7 +25,7 @@ public class UserCollectionsController
 
     [Authenticated]
     [HttpRoute("/")]
-    public APIReturn<Collection[]> List(User auth, long id)
+    public APIReturn<Collection[]> List(User auth, [AtMe] long id)
     {
         if (!database.Users.TryFind(out var user, id))
             return Returns.NotFound("user");

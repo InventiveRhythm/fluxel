@@ -1,3 +1,5 @@
+using System;
+using System.Linq;
 using System.Reflection;
 using fluxel.Models.Users;
 using Midori.API.Components;
@@ -13,10 +15,10 @@ public class FluxelAtMeMiddleware : IParameterMiddleware
 {
     public APIReturn<object>? Handle(HttpServerContext ctx, object controller, MethodInfo method, IParameterMiddleware.Data data)
     {
-        if (!ctx.Request.Target.StartsWith("/users"))
-            return null;
+        var match = method.GetParameters().FirstOrDefault(x => x.GetCustomAttribute<AtMeAttribute>() != null);
+        if (match is null) return null;
 
-        if (data.RawPath.TryGetValue("id", out var value))
+        if (data.RawPath.TryGetValue(match.Name ?? "id", out var value))
         {
             if (value != "@me")
                 return null;
@@ -24,9 +26,14 @@ public class FluxelAtMeMiddleware : IParameterMiddleware
             if (!data.Auth.TryGetValue("auth", out var auth) || auth is not User u)
                 return Returns.Message(HttpStatusCode.Unauthorized, "You need to be authorized to use @me as a UserID.");
 
-            data.RawPath["id"] = u.ID.ToString();
+            data.RawPath[match.Name ?? "id"] = u.ID.ToString();
         }
 
         return null;
     }
+}
+
+[AttributeUsage(AttributeTargets.Parameter)]
+public class AtMeAttribute : Attribute
+{
 }
