@@ -1,14 +1,14 @@
 using DotNetEnv;
+using fluxel.Models.Chat;
 using fluxel.Models.Groups;
 using fluXis.Graphics.UserInterface.Color;
+using fluXis.Online.API.Models.Chat;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
 namespace fluxel.Models.Init;
 
-// this class is purely for testing
-// and creating the migrations
 internal abstract class ModelProgram
 {
     public static void Main()
@@ -42,6 +42,14 @@ internal abstract class ModelProgram
                 db.Groups.Add(new Group { ID = "dev", Name = "Developers", Tag = "DEV", Color = Theme.Footer1 });
                 db.Groups.Add(new Group { ID = "mod", Name = "Moderator Team", Tag = "MT", Color = Theme.Footer2 });
                 db.Groups.Add(new Group { ID = "purify", Name = "Purifiers", Tag = "PRF", Color = Theme.Footer3 });
+                db.SaveChanges();
+            }
+
+            if (!db.ChatChannels.Any())
+            {
+                db.ChatChannels.Add(new ChatChannel("general", APIChannelType.Public));
+                db.ChatChannels.Add(new ChatChannel("mapping", APIChannelType.Public));
+                db.ChatChannels.Add(new ChatChannel("off-topic", APIChannelType.Public));
                 db.SaveChanges();
             }
         }
