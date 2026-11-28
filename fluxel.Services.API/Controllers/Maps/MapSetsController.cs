@@ -1,11 +1,17 @@
+using System;
 using System.ComponentModel.DataAnnotations;
 using System.Linq;
+using fluxel.API;
 using fluxel.Components;
+using fluxel.Components.IPC;
 using fluxel.Config;
 using fluxel.Models;
 using fluxel.Models.Maps;
 using fluxel.Models.Maps.Flags;
+using fluxel.Models.Modding;
+using fluxel.Models.Notifications;
 using fluxel.Models.Users;
+using fluxel.Services.API.Extensions;
 using fluXis.Online.API.Models.Maps;
 using fluXis.Online.API.Models.Maps.Modding;
 using Midori.API.Attributes;
@@ -21,12 +27,14 @@ public class MapSetsController
     private readonly DatabaseContext database;
     private readonly ModelTranslator translator;
     private readonly ServerConfig config;
+    private readonly Valkey valkey;
 
-    public MapSetsController(ModelTranslator translator, DatabaseContext database, ServerConfig config)
+    public MapSetsController(ModelTranslator translator, DatabaseContext database, ServerConfig config, Valkey valkey)
     {
         this.translator = translator;
         this.database = database;
         this.config = config;
+        this.valkey = valkey;
     }
 
     [Authenticated(Required = false)]
@@ -170,48 +178,51 @@ public class MapSetsController
         return actions.Select(x => x.ToAPI(database, u => translator.ToAPI(u))).ToArray();
     }
 
-    // TODO
-    /*[Authenticated(Scopes.PURIFY)]
+    [Authenticated(Scopes.PURIFY)]
     [HttpRoute("/:id/modding", APIMethod.Post)]
     public APIReturn<APIModdingAction> CreateModdingAction(User auth, long id, [Source(ParameterSource.Body)] ActionCreatePayload payload)
     {
         if (!database.MapSets.TryFind(out var set, id))
             return Returns.NotFound("mapset");
 
-        if (set.Status != MapStatus.Pending)
-            return Returns.Message(HttpStatusCode.BadRequest, "Not in queue?");
-        if (!set.AddModdingEntry(payload.Type!.Value, auth.ID, maps, scores, out var error))
+        var status = set.Status;
+
+        if (set.Status != MapSetStatus.Pending)
+            return Returns.Message(HttpStatusCode.BadRequest, "The provided map is currently not in queue.");
+        if (!set.AddQueueVote(database, payload.Type!.Value, auth.ID, out var error))
             return Returns.Message(HttpStatusCode.Forbidden, error);
 
-        var action = maps.CreateModAction(set.ID, auth.ID, payload.Type.Value, payload.Content);
-        notifyAction(action, set.CreatorID);
+        // TODO: cron to impure any inactive map
 
-        if (set.Status == MapStatus.Pure)
+        var action = database.ModdingActions.Add(new ModdingAction
         {
-            events.MapPure(set.ID);
-            set.GetMaps(cache).ForEach(x =>
-            {
-                var rating = x.RecalculateRating(maps);
-                maps.QuickUpdate(x.ID, m => m.Rating = rating);
-            });
-        }
+            MapSetID = set.ID,
+            AuthorID = auth.ID,
+            Type = payload.Type!.Value,
+            Content = payload.Content ?? string.Empty,
+        }).Entity;
 
-        return action.ToAPI(translator);
-    }*/
-
-    /*private void notifyAction(ModdingAction action, long owner)
-    {
-        if (action.Type is APIModdingActionType.Approve or APIModdingActionType.Deny or APIModdingActionType.Note or APIModdingActionType.RequestChanges)
+        var notification = database.Notifications.Add(new QueueNotification
         {
-            notifications.Create(new Notification(owner, NotificationType.QueueStatus)
-            {
-                MapSet = action.MapSetID,
-                QueueAction = action.Type
-            });
-        }
+            UserID = set.UserID,
+            MapSet = set.ID,
+            QueueAction = action.Type
+        }).Entity;
 
-        tasks.Schedule(new MethodTask(() => events.QueueActionCreate(action.ID)));
-    }*/
+        database.SaveChanges();
+
+        // todo:
+        // wipe scores in chronicle
+        // recalc in content
+        // new pure in discord
+        if (set.Status != status)
+            _ = valkey.Publish(Valkey.MapSetStatus, new ValkeyMapSetStatusEvent(set.ID, status, set.Status));
+
+        // TODO: listen in discord
+        _ = valkey.Publish(Valkey.MapSetAction, new ValkeyStringIDEvent(action.ID));
+        _ = valkey.Publish(Valkey.NotificationCreate, new ValkeyStringIDEvent(notification.ID));
+        return action.ToAPI(database, u => translator.ToAPI(u));
+    }
 
     public class ActionCreatePayload
     {
@@ -229,23 +240,26 @@ public class MapSetsController
 
     #region Queue
 
-    // TODO
-    /*[HttpRoute("/queue")]
-    public APIReturn<List<APIMapSet>> SearchQueue([Source(ParameterSource.Query)] int limit = 50, [Source(ParameterSource.Query)] int offset = 0)
+    [HttpRoute("/queue")]
+    public APIReturn<APIMapSet[]> SearchQueue(
+        [Source(ParameterSource.Query)] int limit = 50,
+        [Source(ParameterSource.Query)] int offset = 0
+    )
     {
-        var queue = maps.AllQueueSets;
-        var count = queue.Count;
-        queue = queue.OrderBy(x => x.QueueTime).ToList();
-
         limit = Math.Clamp(limit, 1, 50);
-        queue = queue.Skip(offset).Take(limit).ToList();
+
+        var queue = database.MapSets
+                            .Where(x => x.Status == MapSetStatus.Pending)
+                            .OrderBy(x => x.QueueSubmitted)
+                            .Skip(offset).Take(limit).ToArray();
 
         // TODO: pagination
         // interaction.SetPaginationInfo(limit, offset, count, queue.Count);
-        return queue.Select(x => translator.ToAPI(x, MapSetInclude.QueueInfo)).ToList();
+        return queue.Select(x => translator.ToAPI(x, MapSetIncludes.QueueInfo)).ToArray();
     }
 
-    [Authenticated]
+    // TODO
+    /*[Authenticated]
     [HttpRoute("/:id/submit", APIMethod.Post)]
     public APIReturn<object> SubmitToQueue(User auth, long id)
     {
@@ -285,15 +299,25 @@ public class MapSetsController
 
     #region Votes
 
-    // TODO
-    /*[Authenticated(Required = false)]
+    [Authenticated(Required = false)]
     [HttpRoute("/:id/votes")]
     public APIReturn<APIMapVotes> GetVoteState(User? auth, long id)
     {
         if (!database.MapSets.TryFind(out var set, id))
             return Returns.NotFound("mapset");
 
-        return set.GetVotes(auth?.ID ?? 0);
+        var states = database.MapSetUserStates.Where(x => x.MapSetID == set.ID).ToArray();
+        return new APIMapVotes
+        {
+            DownVotes = states.Count(x => x.Vote == false),
+            UpVotes = states.Count(x => x.Vote == true),
+            YourVote = states.FirstOrDefault(x => x.UserID == auth?.ID)?.Vote switch
+            {
+                true => 1,
+                false => -1,
+                null => 0
+            }
+        };
     }
 
     [Authenticated]
@@ -303,12 +327,21 @@ public class MapSetsController
         if (!database.MapSets.TryFind(out var set, id))
             return Returns.NotFound("mapset");
 
-        vote = Math.Clamp(vote, -1, 1);
-        set.SetVote(auth.ID, vote);
-        maps.Update(set);
+        using (database.EditAndSave())
+        {
+            var state = database.MapSetUserStates.FirstOrDefault(x => x.UserID == auth.ID);
+            state ??= database.MapSetUserStates.Add(new MapSetUserState { MapSetID = set.ID, UserID = auth.ID }).Entity;
 
-        return set.GetVotes(auth.ID);
-    }*/
+            state.Vote = vote switch
+            {
+                >= 1 => true,
+                0 => null,
+                <= 1 => false
+            };
+        }
+
+        return GetVoteState(auth, id);
+    }
 
     #endregion
 }

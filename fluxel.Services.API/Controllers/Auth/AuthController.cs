@@ -3,6 +3,7 @@ using fluxel.Components.IPC;
 using fluxel.Config;
 using fluxel.Models;
 using fluxel.Models.Auth;
+using fluxel.Models.Chat;
 using fluxel.Models.Users;
 using fluxel.Services.API.Components.Auth;
 using fluxel.Utils.Steam;
@@ -107,7 +108,12 @@ public class AuthController
         user.CountryCode = session.Country;
         database.SaveChanges();
 
-        // todo: add to channels and log register (in discord)
+        database.ChatChannelMembers.Add(new ChatChannelMember("general", user.ID));
+        database.ChatChannelMembers.Add(new ChatChannelMember("mapping", user.ID));
+        database.ChatChannelMembers.Add(new ChatChannelMember("off-topic", user.ID));
+        database.SaveChanges();
+
+        // todo: log register in discord
         _ = valkey.Publish(Valkey.UserCreate, new ValkeyIDEvent(user.ID));
         return new RegisterResponse(session.Token);
     }

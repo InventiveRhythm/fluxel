@@ -16,8 +16,12 @@ public class Valkey
     public static RedisChannel ChatChannelMemberAdd { get; } = RedisChannel.Literal("chat:channel:member:add");
     public static RedisChannel ChatChannelMemberRemove { get; } = RedisChannel.Literal("chat:channel:member:remove");
 
+    public static RedisChannel NotificationCreate { get; } = RedisChannel.Literal("notification:create");
+
     public static RedisChannel MapSetCreate { get; } = RedisChannel.Literal("mapset:create");
     public static RedisChannel MapSetUpdate { get; } = RedisChannel.Literal("mapset:update");
+    public static RedisChannel MapSetStatus { get; } = RedisChannel.Literal("mapset:status");
+    public static RedisChannel MapSetAction { get; } = RedisChannel.Literal("mapset:action");
 
     public static RedisChannel MapRating { get; } = RedisChannel.Literal("map:rating");
 

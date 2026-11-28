@@ -241,8 +241,6 @@ public class UploadsController
             resizer.WriteImage("fluxel", $"covers/{mapset.ID}", AssetResizer.Square, coverEntry.Open());
 
         Logger.Log("Finishing up...", level: LogLevel.Debug);
-
-        // TODO: make API emit a queue update
         _ = valkey?.Publish(Valkey.MapSetUpdate, new ValkeyIDEvent(mapset.ID));
         return translator.ToAPI(mapset, mapInclude: MapIncludes.FileName);
     }

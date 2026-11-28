@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Midori.Utils;
 using Newtonsoft.Json.Linq;
 
-namespace fluxel.Services.Beacon;
+namespace fluxel.Services.Beacon.WebSocket;
 
 public class NotificationSocket : AuthenticatedSocket<INotificationServer, INotificationClient>, INotificationServer
 {
@@ -22,6 +22,7 @@ public class NotificationSocket : AuthenticatedSocket<INotificationServer, INoti
     private IDisposable? onUserOnline;
     private IDisposable? onUserOffline;
     private IDisposable? onUserActivity;
+    private IDisposable? onNotification;
 
     public NotificationSocket(Valkey valkey, IServiceProvider services)
         : base(services)
@@ -52,6 +53,17 @@ public class NotificationSocket : AuthenticatedSocket<INotificationServer, INoti
             sendCurrentActivity(e.ID);
         }).Result;
 
+        onNotification = valkey.Subscribe<ValkeyStringIDEvent>(Valkey.NotificationCreate, e =>
+        {
+            var scope = Services.CreateScope();
+            var database = UseDatabase(scope.ServiceProvider);
+            var notification = database.Notifications.Find(e.ID);
+            if (notification is null || notification.UserID != UserID) return;
+
+            var translator = scope.ServiceProvider.GetRequiredService<ModelTranslator>();
+            Client.NotificationReceived(translator.ToAPI(notification));
+        }).Result;
+
         _ = valkey.Publish(Valkey.UserOnline, new ValkeyIDEvent(UserID));
         valkey.Database.SetAdd(Valkey.UsersOnline, UserID);
     }
@@ -61,6 +73,7 @@ public class NotificationSocket : AuthenticatedSocket<INotificationServer, INoti
         onUserOnline?.Dispose();
         onUserOffline?.Dispose();
         onUserActivity?.Dispose();
+        onNotification?.Dispose();
         subscribed.Clear();
 
         _ = valkey.Publish(Valkey.UserOffline, new ValkeyIDEvent(UserID));

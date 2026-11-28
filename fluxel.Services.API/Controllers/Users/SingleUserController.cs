@@ -209,15 +209,6 @@ public class SingleUserController
         return maps;
     }
 
-    // TODO: move to admin
-    /*[Authenticated(Scopes.DEV)]
-    [HttpRoute("/recalculate", APIMethod.Post)]
-    public APIReturn<object> Recalculate(User auth, long id)
-    {
-        tasks.Schedule(new RecalculateUserTask(id));
-        return Returns.Okay();
-    }*/
-
     [Authenticated]
     [HttpRoute("/username", APIMethod.Patch)]
     public APIReturn<object> ChangeUsername(User auth, [AtMe] long id, [Source(ParameterSource.Form)] string username)

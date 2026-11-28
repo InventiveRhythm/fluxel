@@ -1,5 +1,6 @@
 ﻿using System.Threading.Tasks;
 using fluxel.Components.IPC;
+using fluxel.Services.Beacon.WebSocket;
 using Microsoft.Extensions.Hosting;
 
 namespace fluxel.Services.Beacon;
@@ -16,6 +17,7 @@ internal abstract class Beacon
         host.ValkeyCleanup((string)Valkey.UsersOnline!);
         host.ValkeyCleanup($"{Valkey.USER_ACTIVITY}:*");
         host.RegisterModule<NotificationSocket>("/sockets/notifications");
+
         await host.RunAsync();
     }
 }

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using fluxel.Models;
 using fluxel.Models.Maps;
+using fluXis.Graphics.UserInterface.Color;
 using fluXis.Map;
 using fluXis.Map.Structures;
 using fluXis.Map.Structures.Bases;
@@ -63,7 +64,8 @@ public static class ContentMapHelper
         var svs = chart.ObjectsOfType<ScrollVelocity>();
         if (svs.Length >= 20) map.EventTags = [.. map.EventTags, getLocationFor(svs[0])];
 
-        // TODO: accent color
+        map.AccentColor = chart.Colors.GetValueOrDefault("$primary", Theme.Highlight);
+        // TODO: accent color from background
     }
 
     private static IEnumerable<HitObject> getAllObjects(HitObject obj)

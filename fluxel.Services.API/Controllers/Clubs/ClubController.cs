@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using fluxel.Components;
+using fluxel.Components.IPC;
 using fluxel.Constants;
 using fluxel.Models;
 using fluxel.Models.Clubs;
@@ -26,11 +27,13 @@ public class ClubController
 {
     private readonly DatabaseContext database;
     private readonly ModelTranslator translator;
+    private readonly Valkey? valkey;
 
-    public ClubController(ModelTranslator translator, DatabaseContext database)
+    public ClubController(ModelTranslator translator, DatabaseContext database, Valkey? valkey = null)
     {
         this.translator = translator;
         this.database = database;
+        this.valkey = valkey;
     }
 
     #region All Clubs
@@ -127,8 +130,7 @@ public class ClubController
         if (!database.Clubs.TryFind(out var club, id))
             return Returns.NotFound("club");
 
-        // TODO: moderator check (or move to admin)
-        if (club.OwnerID != auth.ID /* && !auth.IsModerator()*/)
+        if (club.OwnerID != auth.ID)
             return Returns.Message(HttpStatusCode.Forbidden, ResponseStrings.NoPermission);
 
         using (database.EditAndSave())
@@ -237,19 +239,15 @@ public class ClubController
         if (club.OwnerID != auth.ID)
             return Returns.Message(HttpStatusCode.Forbidden, ResponseStrings.NoPermission);
 
-        ClubInvite invite;
-
-        using (database.EditAndSave())
+        var invite = database.ClubInvites.Add(new ClubInvite(club, user)).Entity;
+        var notification = database.Notifications.Add(new ClubInviteNotification
         {
-            invite = database.ClubInvites.Add(new ClubInvite(club, user)).Entity;
+            UserID = payload.UserID.Value,
+            ClubInviteCode = invite.InviteCode
+        }).Entity;
+        database.SaveChanges();
 
-            database.Notifications.Add(new ClubInviteNotification
-            {
-                UserID = payload.UserID.Value,
-                ClubInviteCode = invite.InviteCode
-            });
-        }
-
+        valkey?.Publish(Valkey.NotificationCreate, new ValkeyStringIDEvent(notification.ID));
         return translator.ToAPI(invite);
     }
 
