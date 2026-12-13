@@ -260,7 +260,8 @@ public class ScoreController
             case "friends" when auth != null:
                 var ids = database.UserFollows
                                   .Where(x => x.FollowerID == auth.ID)
-                                  .ToArray().Select(x => x.FolloweeID);
+                                  .ToArray().Select(x => x.FolloweeID)
+                                  .Concat([auth.ID]);
 
                 query = query.Where(x => ids.Contains(x.UserID));
                 break;
