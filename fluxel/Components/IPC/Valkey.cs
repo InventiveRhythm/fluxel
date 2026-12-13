@@ -10,6 +10,8 @@ namespace fluxel.Components.IPC;
 
 public class Valkey
 {
+    public static RedisChannel AssetMove { get; } = RedisChannel.Literal("asset:move");
+
     public static RedisChannel ChatMessageCreate { get; } = RedisChannel.Literal("chat:message:create");
     public static RedisChannel ChatMessageDelete { get; } = RedisChannel.Literal("chat:message:delete");
 

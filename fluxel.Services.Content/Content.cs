@@ -11,11 +11,15 @@ using fluxel.Services.Content.Tasks.Previews;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Midori.Logging;
 
 namespace fluxel.Services.Content;
 
 internal abstract class Content
 {
+    public const int MAX_IMAGE_SIZE = 3 * 1024 * 1024;
+    public const int MAX_REPLAY_SIZE = 8 * 1024 * 1024;
+
     internal static async Task Main(string[] args)
     {
         var (builder, config) = SharedStartup.CreateDefault();
@@ -26,8 +30,7 @@ internal abstract class Content
 
         builder.Services.AddSingleton<PreviewGenerator>();
 
-        builder.Services.AddScoped<S3Helper>();
-        builder.Services.AddScoped<IStorageProvider>(s => ActivatorUtilities.CreateInstance<S3Helper>(s));
+        builder.Services.AddSingleton<IStorageProvider, S3Helper>();
         builder.Services.AddSingleton(c =>
         {
             var cfg = c.GetRequiredService<IOptions<S3Config>>();
@@ -39,13 +42,17 @@ internal abstract class Content
 
         using (var scope = host.Services.CreateScope())
         {
-            var s3 = scope.ServiceProvider.GetRequiredService<S3Helper>();
-            await s3.EnsureBucketExists("uploads", new LifecycleRule
+            var storage = scope.ServiceProvider.GetRequiredService<IStorageProvider>();
+
+            if (storage is S3Helper s3)
             {
-                Id = "DeleteAfterOneDay",
-                Status = LifecycleRuleStatus.Enabled,
-                Expiration = new LifecycleRuleExpiration { Days = 1 }
-            });
+                await s3.EnsureBucketExists("uploads", new LifecycleRule
+                {
+                    Id = "DeleteAfterOneDay",
+                    Status = LifecycleRuleStatus.Enabled,
+                    Expiration = new LifecycleRuleExpiration { Days = 1 }
+                });
+            }
         }
 
         var tasks = host.Services.GetRequiredService<TaskRunner>();
@@ -55,6 +62,24 @@ internal abstract class Content
         await valkey.Subscribe<ValkeyIDEvent>(Valkey.MapSetCreate, ev => tasks.Schedule(new GeneratePreviewTask(ev.ID)));
         await valkey.Subscribe<ValkeyIDEvent>(Valkey.MapSetUpdate, ev => tasks.Schedule(new GeneratePreviewTask(ev.ID)));
         await valkey.Subscribe<ValkeyIDEvent>(Valkey.MapRating, ev => tasks.Schedule(new RecalculateMapRatingTask(ev.ID)));
+        await valkey.Subscribe<ValkeyAssetConfirmation>(Valkey.AssetMove, ev =>
+        {
+            try
+            {
+                var storage = host.Services.GetRequiredService<IStorageProvider>();
+                var bytes = storage.ReadBytes("uploads", ev.Key);
+                storage.WriteBytes("fluxel", ev.Path, bytes);
+
+                storage.CreateStorage("uploads", "/").Delete(ev.Key);
+
+                valkey.Database.KeyDelete($"uploads:{ev.Key}");
+                Logger.Log($"Copied '{ev.Key}' to '{ev.Path}'.");
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex, "Failed to copy uploaded asset to permanent storage!");
+            }
+        });
 
         await host.RunAsync();
     }

@@ -52,10 +52,11 @@ public class S3Storage : Storage
         // TODO
     }
 
-    public override void Delete(string path)
+    public override void Delete(string path) => s3.Client.DeleteObjectAsync(new DeleteObjectRequest
     {
-        // TODO
-    }
+        BucketName = bucket,
+        Key = path
+    }).Wait();
 
     public override IEnumerable<string> GetDirectories(string path)
     {

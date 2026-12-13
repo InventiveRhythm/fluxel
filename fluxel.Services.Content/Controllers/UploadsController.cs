@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Text;
 using fluxel.Components;
 using fluxel.Components.IPC;
 using fluxel.Config;
@@ -14,9 +16,11 @@ using fluxel.Models.Users.Flags;
 using fluxel.Services.Content.Components;
 using fluxel.Services.Content.Extensions;
 using fluxel.Services.Content.Utils;
+using fluxel.Utils;
 using fluXis.IO;
 using fluXis.Modes;
 using fluXis.Online.API.Models.Maps;
+using fluXis.Replays;
 using fluXis.Utils;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -24,8 +28,10 @@ using Midori.API.Attributes;
 using Midori.API.Components;
 using Midori.Logging;
 using Midori.Networking;
+using Midori.Utils;
 using osu.Framework.Extensions;
 using osu.Framework.Extensions.EnumExtensions;
+using StackExchange.Redis;
 
 namespace fluxel.Services.Content.Controllers;
 
@@ -49,6 +55,64 @@ public class UploadsController
         this.translator = translator;
         this.resizer = resizer;
         this.valkey = valkey;
+    }
+
+    [Authenticated, HttpRoute("/assets/:type", APIMethod.Post)]
+    public APIReturn<string> UploadAsset(User auth, string type, [Source(ParameterSource.Form)] Stream file)
+    {
+        var limit = type switch
+        {
+            "profile" => Content.MAX_IMAGE_SIZE,
+            "replay" => Content.MAX_REPLAY_SIZE,
+            _ => -1
+        };
+
+        if (limit < 0)
+            return Returns.Message(HttpStatusCode.BadRequest, "Invalid asset type.");
+
+        if (file.Length > limit)
+            return Returns.Message(HttpStatusCode.BadRequest, $"Uploaded file exceeds the size limit. ({limit / 1024 / 1024:0.##}MB)");
+
+        var key = RandomizeUtils.GenerateRandomString(32);
+        var bytes = file.ReadAllRemainingBytesToArray();
+        file.Dispose();
+
+        var hashes = new List<HashEntry>
+        {
+            new("type", type),
+            new("time", DateTime.UtcNow.ToUnixSeconds()),
+            new("user", auth.ID),
+            new("hash", MapUtils.GetHash(bytes))
+        };
+
+        switch (type)
+        {
+            case "profile" when !bytes.IsImage():
+                return Returns.Message(HttpStatusCode.BadRequest, "Uploaded file is not a valid image.");
+
+            case "profile" when bytes.IsGif():
+                hashes.Add(new HashEntry("animated", true));
+                break;
+
+            case "replay":
+                try
+                {
+                    var str = Encoding.UTF8.GetString(bytes);
+                    var parsed = str.Deserialize<Replay>();
+                    if (parsed?.Frames.Count < 1) throw new InvalidDataException();
+                }
+                catch
+                {
+                    return Returns.Message(HttpStatusCode.BadRequest, "Uploaded file is not a valid replay.");
+                }
+
+                break;
+        }
+
+        storage.WriteBytes("uploads", key, bytes);
+        valkey?.Database.HashSet($"uploads:{key}", [.. hashes]);
+
+        return key;
     }
 
     [Authenticated, HttpRoute("/mapsets", APIMethod.Post)]

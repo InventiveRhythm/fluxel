@@ -27,6 +27,7 @@ using Midori.API.Components;
 using Midori.Networking;
 using Midori.Utils;
 using osu.Framework.Extensions.EnumExtensions;
+using StackExchange.Redis;
 
 namespace fluxel.Services.Chronicle.Controllers;
 
@@ -87,7 +88,7 @@ public class ScoreController
     {
         var submission = payload.Scores?.FirstOrDefault();
 
-        if (submission is null || payload.Mods is null || payload.Replay is null || string.IsNullOrEmpty(payload.MapHash))
+        if (submission is null || payload.Mods is null || string.IsNullOrEmpty(payload.MapHash))
             return invalid();
         if (submission.UserID != auth.ID)
             return invalid();
@@ -97,6 +98,10 @@ public class ScoreController
 
         if (map == null)
             return Returns.Message(HttpStatusCode.NotFound, "This map is not uploaded to the server!");
+
+        var replayUpload = valkey.Database.HashGetAll($"uploads:{payload.Replay}").ToDictionary();
+        if (replayUpload.Count == 0 || !replayUpload.ContainsKey("type") || replayUpload["type"] != "replay")
+            return Returns.Message(HttpStatusCode.BadRequest, "Provided replay upload key is invalid.");
 
         // TODO: check if replay is uploaded
 
@@ -131,7 +136,7 @@ public class ScoreController
             MapHash = map.SHA256Hash,
             Mods = [.. mods.Select(x => x.Acronym)],
             ScrollSpeed = submission.ScrollSpeed,
-            HasReplay = payload.Replay != null,
+            HasReplay = !string.IsNullOrEmpty(payload.Replay),
             HighestCombo = maxCombo(),
             FlawlessCount = judgements.GetValueOrDefault(Judgement.Flawless, 0),
             PerfectCount = judgements.GetValueOrDefault(Judgement.Perfect, 0),
@@ -167,6 +172,9 @@ public class ScoreController
         };
         database.Scores.Add(score);
         database.SaveChanges();
+
+        // maybe we should somehow check if this actually succeeded?
+        _ = valkey.Publish(Valkey.AssetMove, new ValkeyAssetConfirmation(payload.Replay, $"replay/{score.ID}.frp"));
 
         // TODO: check if top score matches this id, announce new first place
         // TODO: recalculate clubs
