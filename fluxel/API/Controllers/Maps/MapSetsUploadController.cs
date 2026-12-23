@@ -1,4 +1,4 @@
-using System;
+/*using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -269,7 +269,7 @@ public class MapSetsUploadController
             var original = set.GetMaps(translator.Cache).FirstOrDefault(x => x.ID == updated.ID) ?? throw new InvalidOperationException("Attempting to update a non-existent map!");
 
             /*if (original.FullHash != updated.FullHash)
-                MapHelper.ClearVotes(original.ID);*/
+                MapHelper.ClearVotes(original.ID);
 
             maps.Update(updated);
         }
@@ -347,4 +347,4 @@ public class MapSetsUploadController
         if (!found)
             yield return upload.ID;
     }
-}
+}*/
